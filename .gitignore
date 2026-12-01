@@ -28,3 +28,6 @@ Thumbs.db
 # Docker and misc
 *.log
 *.sqlite3
+
+# Backups
+*.bak
