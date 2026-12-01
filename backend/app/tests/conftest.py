@@ -78,3 +78,14 @@ def auth_headers(client, registered_user):
     )
     token = response.json()["data"]["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+@pytest.fixture(autouse=True, scope="session")
+def _fast_password_hashing():
+    """Argon2 is deliberately slow; use cheap parameters in tests only."""
+    from argon2 import PasswordHasher
+    import app.core.security as security
+
+    original = security._hasher
+    security._hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)
+    yield
+    security._hasher = original

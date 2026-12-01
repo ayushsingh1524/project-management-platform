@@ -5,16 +5,20 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api import api_router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
-from app.routers import auth as auth_router
 
 settings = get_settings()
 setup_logging(settings.LOG_LEVEL)
 logger = logging.getLogger("app.request")
 
-app = FastAPI(title="Project Management Platform", version="1.0.0")
+app = FastAPI(
+    title="Project Management Platform",
+    version="1.0.0",
+    description="Projects, members and tasks with centralized Policy-Based Access Control.",
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -46,4 +50,4 @@ def health():
     return {"status": "ok"}
 
 
-app.include_router(auth_router.router, prefix="/api")
+app.include_router(api_router, prefix="/api")
