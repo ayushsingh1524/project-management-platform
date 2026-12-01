@@ -1,0 +1,87 @@
+# Policy-Based Access Control (PBAC) rules.
+#
+# Each key is an ACTION. The engine is deny-by-default: an action with no policy
+# here is denied. Edit this file to change who may do what; no Python changes needed.
+#
+# Names you can reference in `attr` / `ref`:
+#   user.<field>        the authenticated user
+#   resource.<field>    the object being acted on (project or task, as stored now)
+#   project.<field>     the project that owns the resource (resolved automatically)
+#   proposed.<field>    the resource AFTER the requested changes (used for completion)
+#   context.is_project_member   true if user is a member of `project`
+#
+# Rule nodes:  all: [...]   any: [...]   not: <node>
+# Leaf:        {attr: <path>, op: <operator>, ref: <path> | value: <literal>}
+# Operators:   eq ne in not_in is_null is_not_null is_true is_false is_not_blank
+#
+# Optional keys per policy:
+#   deny_as: not_found   hide the resource's existence from non-members (default: forbidden)
+#   when:    <node>      the policy only applies when this is true, otherwise it is skipped
+
+version: 1
+
+policies:
+  # ------------------------------------------------------------------ projects
+  project:create:
+    description: Any authenticated user may create a project.
+    rule: true
+
+  project:view:
+    description: A user can only view projects of which they are a member.
+    deny_as: not_found
+    rule: { attr: context.is_project_member, op: is_true }
+
+  project:update:
+    description: Only the project owner may update project details.
+    rule: { attr: user.id, op: eq, ref: resource.owner_id }
+
+  project:delete:
+    description: Only the project owner may delete a project.
+    rule: { attr: user.id, op: eq, ref: resource.owner_id }
+
+  project:manage_members:
+    description: Only the project owner may add or remove project members.
+    rule: { attr: user.id, op: eq, ref: resource.owner_id }
+
+  # --------------------------------------------------------------------- tasks
+  task:view:
+    description: Only members of the task's project may view its tasks.
+    deny_as: not_found
+    rule: { attr: context.is_project_member, op: is_true }
+
+  # For task:create the resource is the PROJECT the task will be created in.
+  task:create:
+    description: Only project members may create tasks.
+    rule: { attr: context.is_project_member, op: is_true }
+
+  task:update:
+    description: >
+      A task may be updated by the user who created it or the user it is assigned
+      to, provided they are still a member of the project.
+    rule:
+      all:
+        - { attr: context.is_project_member, op: is_true }
+        - any:
+            - { attr: user.id, op: eq, ref: resource.created_by }
+            - { attr: user.id, op: eq, ref: resource.assignee_id }
+
+  task:delete:
+    description: A task may only be deleted if it is Todo and the user is the project owner.
+    rule:
+      all:
+        - { attr: resource.status, op: eq, value: Todo }
+        - { attr: user.id, op: eq, ref: project.owner_id }
+
+  # Evaluated against the task as it WILL look after the update (`proposed`).
+  task:complete:
+    description: >
+      A task may only be Completed if it has an assignee and all required
+      information (title, description, priority, due date) is filled in.
+    when: { attr: proposed.status, op: eq, value: Completed }
+    rule:
+      all:
+        - { attr: proposed.assignee_id, op: is_not_null }
+        - { attr: proposed.title, op: is_not_blank }
+        - { attr: proposed.description, op: is_not_blank }
+        - { attr: proposed.priority, op: is_not_null }
+        - { attr: proposed.due_date, op: is_not_null }
